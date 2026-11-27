@@ -13,60 +13,66 @@
     <p class="sub">주소를 넣으면 Gemini가 페이지를 읽고 번역해 줍니다.</p>
   </header>
 
-  <details id="keyBox" class="keybox">
+  <details id="keyBox" class="box">
     <summary>
       <span>Gemini API 키</span>
       <span id="keyState" class="keystate">설정 안 됨</span>
     </summary>
-    <div class="keybody">
+    <div class="boxbody">
       <p class="hint">
         <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>에서 무료로 발급받을 수 있어요.
-        키는 <b>이 브라우저에만</b> 저장되고, Google API 말고는 어디에도 보내지 않아요.
+        여러 개를 넣어 두면 번역할 때마다 번갈아 쓰고, 한 키가 한도에 걸리면 다음 키로 자동으로 넘어가요.
+        키는 <b>이 브라우저에만</b> 저장되고 Google API 말고는 어디에도 보내지 않아요.
       </p>
+      <ul id="keyList" class="keylist"></ul>
       <div class="row">
         <input id="key" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" />
-        <button id="saveKey" type="button">저장</button>
-        <button id="clearKey" type="button" class="ghost">삭제</button>
+        <button id="addKey" type="button">추가</button>
       </div>
     </div>
   </details>
 
-  <form id="form" class="bar">
-    <input id="url" type="text" placeholder="https://example.com/article" autocomplete="off" required />
-    <select id="lang" aria-label="번역할 언어">
-      <option>한국어</option>
-      <option>English</option>
-      <option>日本語</option>
-      <option>简体中文</option>
-      <option>Español</option>
-      <option>Français</option>
-      <option>Deutsch</option>
-      <option>Tiếng Việt</option>
-    </select>
-    <select id="model" aria-label="모델">
-      <option value="gemini-3.5-flash-lite" title="Gemini 3.5 Flash-Lite">빠르게</option>
-      <option value="gemini-4-hydrogen" title="Gemini 4 Hydrogen">정확하게</option>
-    </select>
-    <button id="go" type="submit">번역하기</button>
+  <form id="form">
+    <div class="bar">
+      <input id="url" type="text" placeholder="https://example.com/article" autocomplete="off" required />
+      <select id="lang" aria-label="번역할 언어">
+        <option>한국어</option>
+        <option>English</option>
+        <option>日本語</option>
+        <option>简体中文</option>
+        <option>Español</option>
+        <option>Français</option>
+        <option>Deutsch</option>
+        <option>Tiếng Việt</option>
+      </select>
+      <select id="model" aria-label="모델">
+        <option value="gemini-3.5-flash-lite" title="Gemini 3.5 Flash-Lite">빠르게</option>
+        <option value="gemini-4-hydrogen" title="Gemini 4 Hydrogen">정확하게</option>
+      </select>
+      <button id="go" type="submit">번역하기</button>
+    </div>
+
+    <div class="box prompt">
+      <label for="prompt">번역 요청사항 <span class="opt">(선택 · 자동 저장)</span></label>
+      <textarea id="prompt" rows="3" placeholder="예: 존댓말로 부드럽게 번역해 줘. 전문 용어는 괄호 안에 영어를 같이 써 줘."></textarea>
+      <div class="presets">
+        <button type="button" class="chip" data-preset="존댓말로 번역해 줘.">존댓말</button>
+        <button type="button" class="chip" data-preset="반말로 편하게 번역해 줘.">반말</button>
+        <button type="button" class="chip" data-preset="전문 용어는 괄호 안에 원어를 같이 써 줘.">용어 원어 병기</button>
+        <button type="button" class="chip" data-preset="맨 위에 세 줄 요약을 먼저 써 줘.">세 줄 요약 추가</button>
+        <button type="button" class="chip" data-preset="최대한 쉬운 말로 풀어서 번역해 줘.">쉽게 풀어서</button>
+      </div>
+    </div>
   </form>
 
   <p id="status" class="status" role="status"></p>
 
-  <main id="result" class="result" hidden>
-    <section class="pane orig">
-      <div class="pane-head">
-        <span>원문</span>
-        <a id="source" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>
-      </div>
-      <article id="original" class="doc"></article>
-    </section>
-    <section class="pane">
-      <div class="pane-head">
-        <span>번역</span>
-        <button id="copy" type="button" class="ghost" disabled>복사</button>
-      </div>
-      <article id="translated" class="doc"></article>
-    </section>
+  <main id="result" class="pane" hidden>
+    <div class="pane-head">
+      <a id="source" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>
+      <button id="copy" type="button" class="ghost small" disabled>복사</button>
+    </div>
+    <article id="translated" class="doc"></article>
   </main>
 
   <footer class="foot">
