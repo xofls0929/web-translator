@@ -2,83 +2,113 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>웹페이지 번역기</title>
 <meta name="description" content="웹페이지 주소를 넣으면 Gemini가 본문을 읽고 번역해 줍니다." />
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="번역기" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌐</text></svg>" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="top">
+  <header class="appbar">
     <h1>웹페이지 번역기</h1>
-    <p class="sub">주소를 넣으면 Gemini가 페이지를 읽고 번역해 줍니다.</p>
+    <button id="openKeys" type="button" class="iconbtn" aria-label="API 키 설정">
+      <span aria-hidden="true">⚙️</span>
+      <span id="keyBadge" class="badge">키 없음</span>
+    </button>
   </header>
 
-  <details id="keyBox" class="box">
-    <summary>
-      <span>Gemini API 키</span>
-      <span id="keyState" class="keystate">설정 안 됨</span>
-    </summary>
-    <div class="boxbody">
-      <p class="hint">
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>에서 무료로 발급받을 수 있어요.
-        여러 개를 넣어 두면 번역할 때마다 번갈아 쓰고, 한 키가 한도에 걸리면 다음 키로 자동으로 넘어가요.
-        키는 <b>이 브라우저에만</b> 저장되고 Google API 말고는 어디에도 보내지 않아요.
-      </p>
-      <ul id="keyList" class="keylist"></ul>
-      <div class="row">
-        <input id="key" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" />
-        <button id="addKey" type="button">추가</button>
-      </div>
-    </div>
-  </details>
-
-  <form id="form">
-    <div class="bar">
-      <input id="url" type="text" placeholder="https://example.com/article" autocomplete="off" required />
-      <select id="lang" aria-label="번역할 언어">
-        <option>한국어</option>
-        <option>English</option>
-        <option>日本語</option>
-        <option>简体中文</option>
-        <option>Español</option>
-        <option>Français</option>
-        <option>Deutsch</option>
-        <option>Tiếng Việt</option>
-      </select>
-      <select id="model" aria-label="모델">
-        <option value="gemini-3.5-flash-lite" title="Gemini 3.5 Flash-Lite">빠르게</option>
-        <option value="gemini-4-hydrogen" title="Gemini 4 Hydrogen">정확하게</option>
-      </select>
-      <button id="go" type="submit">번역하기</button>
+  <form id="form" class="card">
+    <label class="field-label" for="url">번역할 페이지 주소</label>
+    <div class="urlfield">
+      <input id="url" type="text" inputmode="url" enterkeyhint="go" placeholder="https://..." autocomplete="off" autocapitalize="off" spellcheck="false" required />
+      <button id="paste" type="button" class="inner-btn">붙여넣기</button>
+      <button id="clearUrl" type="button" class="inner-btn clear" aria-label="주소 지우기" hidden>✕</button>
     </div>
 
-    <div class="box prompt">
-      <label for="prompt">번역 요청사항 <span class="opt">(선택 · 자동 저장)</span></label>
+    <div class="selects">
+      <label class="select">
+        <span>언어</span>
+        <select id="lang">
+          <option>한국어</option>
+          <option>English</option>
+          <option>日本語</option>
+          <option>简体中文</option>
+          <option>Español</option>
+          <option>Français</option>
+          <option>Deutsch</option>
+          <option>Tiếng Việt</option>
+        </select>
+      </label>
+      <label class="select">
+        <span>모델</span>
+        <select id="model">
+          <option value="gemini-3.5-flash-lite" title="Gemini 3.5 Flash-Lite">빠르게</option>
+          <option value="gemini-4-hydrogen" title="Gemini 4 Hydrogen">정확하게</option>
+        </select>
+      </label>
+    </div>
+
+    <details id="promptBox" class="requests">
+      <summary>
+        <span>번역 요청사항</span>
+        <span id="promptPreview" class="preview">없음</span>
+      </summary>
       <textarea id="prompt" rows="3" placeholder="예: 존댓말로 부드럽게 번역해 줘. 전문 용어는 괄호 안에 영어를 같이 써 줘."></textarea>
       <div class="presets">
         <button type="button" class="chip" data-preset="존댓말로 번역해 줘.">존댓말</button>
         <button type="button" class="chip" data-preset="반말로 편하게 번역해 줘.">반말</button>
         <button type="button" class="chip" data-preset="전문 용어는 괄호 안에 원어를 같이 써 줘.">용어 원어 병기</button>
-        <button type="button" class="chip" data-preset="맨 위에 세 줄 요약을 먼저 써 줘.">세 줄 요약 추가</button>
+        <button type="button" class="chip" data-preset="맨 위에 세 줄 요약을 먼저 써 줘.">세 줄 요약</button>
         <button type="button" class="chip" data-preset="최대한 쉬운 말로 풀어서 번역해 줘.">쉽게 풀어서</button>
+        <button type="button" class="chip ghost-chip" id="clearPrompt">지우기</button>
       </div>
-    </div>
+    </details>
+
+    <button id="go" type="submit" class="primary">번역하기</button>
   </form>
 
   <p id="status" class="status" role="status"></p>
 
-  <main id="result" class="pane" hidden>
-    <div class="pane-head">
-      <a id="source" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>
-      <button id="copy" type="button" class="ghost small" disabled>복사</button>
+  <main id="result" class="reader" hidden>
+    <div class="reader-head">
+      <a id="source" target="_blank" rel="noopener noreferrer">원문 ↗</a>
+      <div class="actions">
+        <button id="copy" type="button" class="pill" disabled>복사</button>
+        <button id="share" type="button" class="pill" disabled hidden>공유</button>
+      </div>
     </div>
     <article id="translated" class="doc"></article>
+    <div class="reader-foot">
+      <button id="again" type="button" class="pill wide">↑ 다른 페이지 번역하기</button>
+    </div>
   </main>
 
   <footer class="foot">
-    페이지 본문은 <a href="https://jina.ai/reader" target="_blank" rel="noopener noreferrer">Jina Reader</a>로 가져오고, 안 되면 Gemini가 직접 읽어요.
+    본문은 <a href="https://jina.ai/reader" target="_blank" rel="noopener noreferrer">Jina Reader</a>로 가져오고, 안 되면 Gemini가 직접 읽어요.
     로그인이 필요한 페이지, 유료 기사, 유튜브·구글 문서는 읽을 수 없어요.
   </footer>
+
+  <dialog id="keySheet" class="sheet">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2>Gemini API 키</h2>
+      <button id="closeKeys" type="button" class="iconbtn" aria-label="닫기">✕</button>
+    </div>
+    <p class="hint">
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>에서 무료로 받을 수 있어요.
+      여러 개 넣으면 번갈아 쓰고, 한 키가 한도에 걸리면 다음 키로 자동으로 넘어가요.
+    </p>
+    <ul id="keyList" class="keylist"></ul>
+    <div class="row">
+      <input id="key" type="password" placeholder="AIza..." autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <button id="addKey" type="button" class="primary small">추가</button>
+    </div>
+    <p class="hint fine">🔒 키는 이 휴대폰 브라우저에만 저장되고, Google API 말고는 어디에도 보내지 않아요.</p>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

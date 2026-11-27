@@ -10,9 +10,10 @@ const MAX_CHARS = 150000; // 이보다 긴 본문은 잘라내지 않고 안내�
 const $ = (id) => document.getElementById(id);
 const form = $("form"), urlInput = $("url"), langSel = $("lang"), modelSel = $("model"), goBtn = $("go");
 const statusEl = $("status"), result = $("result"), translatedEl = $("translated");
-const sourceEl = $("source"), copyBtn = $("copy");
-const keyBox = $("keyBox"), keyInput = $("key"), keyState = $("keyState"), keyList = $("keyList");
-const promptInput = $("prompt");
+const sourceEl = $("source"), copyBtn = $("copy"), shareBtn = $("share");
+const keySheet = $("keySheet"), keyInput = $("key"), keyBadge = $("keyBadge"), keyList = $("keyList");
+const promptInput = $("prompt"), promptPreview = $("promptPreview");
+const pasteBtn = $("paste"), clearUrlBtn = $("clearUrl");
 
 let translatedText = "";
 
@@ -36,18 +37,30 @@ function setKeys(list) { localStorage.setItem(KEYS_STORAGE, JSON.stringify(list)
 
 const mask = (k) => (k.length > 10 ? `${k.slice(0, 4)}••••${k.slice(-4)}` : "••••");
 
+function openKeys() {
+  if (!keySheet.open) keySheet.showModal();
+}
+$("openKeys").addEventListener("click", openKeys);
+$("closeKeys").addEventListener("click", () => keySheet.close());
+keySheet.addEventListener("click", (e) => { if (e.target === keySheet) keySheet.close(); }); // 바깥 누르면 닫기
+
 function renderKeys() {
   const keys = getKeys();
-  keyState.textContent = keys.length ? `${keys.length}개 저장됨 ✓` : "설정 안 됨";
-  keyState.classList.toggle("ok", keys.length > 0);
+  keyBadge.textContent = keys.length ? `키 ${keys.length}개` : "키 없음";
+  keyBadge.classList.toggle("ok", keys.length > 0);
   keyList.innerHTML = "";
+  if (!keys.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "아직 저장된 키가 없어요";
+    keyList.append(li);
+  }
   keys.forEach((k, i) => {
     const li = document.createElement("li");
     const label = document.createElement("span");
     label.textContent = `키 ${i + 1}  ${mask(k)}`;
     const del = document.createElement("button");
     del.type = "button";
-    del.className = "ghost small";
     del.textContent = "삭제";
     del.addEventListener("click", () => {
       setKeys(getKeys().filter((_, j) => j !== i));
@@ -57,8 +70,7 @@ function renderKeys() {
     li.append(label, del);
     keyList.append(li);
   });
-  keyInput.placeholder = keys.length ? "키를 더 추가하려면 여기에 붙여넣기" : "AIza...";
-  if (!keys.length) keyBox.open = true;
+  keyInput.placeholder = keys.length ? "키 더 추가하기" : "AIza...";
 }
 $("addKey").addEventListener("click", () => {
   // 여러 개를 한 번에 붙여넣어도 되게 줄바꿈·쉼표·공백으로 나눈다
@@ -87,23 +99,59 @@ function keyOrder() {
 }
 
 // ---------- 번역 요청사항 (자동 저장) ----------
+function savePrompt() {
+  localStorage.setItem(PROMPT_STORAGE, promptInput.value);
+  const t = promptInput.value.trim().replace(/\s+/g, " ");
+  promptPreview.textContent = t || "없음";
+  promptPreview.classList.toggle("set", !!t);
+}
 promptInput.value = localStorage.getItem(PROMPT_STORAGE) || "";
-promptInput.addEventListener("input", () => localStorage.setItem(PROMPT_STORAGE, promptInput.value));
+savePrompt();
+promptInput.addEventListener("input", savePrompt);
+$("clearPrompt").addEventListener("click", () => { promptInput.value = ""; savePrompt(); });
 document.querySelectorAll("[data-preset]").forEach((b) =>
   b.addEventListener("click", () => {
     const add = b.dataset.preset;
     const cur = promptInput.value.trim();
     if (cur.includes(add)) return;
     promptInput.value = cur ? `${cur}\n${add}` : add;
-    localStorage.setItem(PROMPT_STORAGE, promptInput.value);
+    savePrompt();
   })
 );
 
 // ---------- 화면 도우미 ----------
-function setStatus(msg, isError = false) {
+function setStatus(msg, isError = false, busy = false) {
   statusEl.textContent = msg;
   statusEl.classList.toggle("error", isError);
+  statusEl.classList.toggle("busy", busy);
 }
+
+// ---------- 주소 칸: 붙여넣기 / 지우기 / ?url= 로 열기 ----------
+function syncUrlButtons() {
+  const has = !!urlInput.value.trim();
+  clearUrlBtn.hidden = !has;
+  pasteBtn.hidden = has;
+}
+urlInput.addEventListener("input", syncUrlButtons);
+clearUrlBtn.addEventListener("click", () => { urlInput.value = ""; syncUrlButtons(); urlInput.focus(); });
+pasteBtn.addEventListener("click", async () => {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    const found = text.match(/https?:\/\/\S+/);
+    urlInput.value = found ? found[0] : text;
+    syncUrlButtons();
+    if (!urlInput.value) setStatus("클립보드가 비어 있어요.", true);
+  } catch {
+    urlInput.focus();
+    setStatus("붙여넣기 권한이 없어요. 주소 칸을 길게 눌러 붙여넣어 주세요.", true);
+  }
+});
+(function prefillFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const shared = q.get("url") || (q.get("text") || "").match(/https?:\/\/\S+/)?.[0];
+  if (shared) urlInput.value = shared;
+})();
+syncUrlButtons();
 function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -270,7 +318,7 @@ async function streamWithKeys(body, onText) {
     } catch (e) {
       if (!e.keyProblem) throw e;
       problems.push(`키 ${index + 1}: ${e.message}`);
-      if (order.length > 1) setStatus(`키 ${index + 1}에 문제가 있어 다른 키로 다시 시도하는 중…`);
+      if (order.length > 1) setStatus(`키 ${index + 1}에 문제가 있어 다른 키로 다시 시도하는 중…`, false, true);
     }
   }
   throw new Error(
@@ -292,9 +340,9 @@ function looksLikeAccessFailure(text) {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!getKeys().length) {
-    keyBox.open = true;
-    keyInput.focus();
     setStatus("먼저 Gemini API 키를 추가해 주세요.", true);
+    openKeys();
+    keyInput.focus();
     return;
   }
   let url;
@@ -308,20 +356,27 @@ form.addEventListener("submit", async (e) => {
   translatedText = "";
   result.hidden = false;
   sourceEl.href = url;
-  sourceEl.textContent = `원문 보기 ↗  ${url}`;
+  sourceEl.textContent = `${new URL(url).hostname.replace(/^www\./, "")} 원문 ↗`;
   translatedEl.innerHTML = "";
   translatedEl.classList.add("cursor");
+  shareBtn.disabled = true;
+  urlInput.blur(); // 휴대폰 키보드 내리기
+  let scrolled = false;
 
   let lastPaint = 0;
   const onText = (t) => {
     translatedText += t;
+    if (!scrolled) { // 첫 글자가 나오면 결과 쪽으로 내려간다
+      scrolled = true;
+      requestAnimationFrame(() => result.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
     const now = performance.now();
     if (now - lastPaint > 80) { translatedEl.innerHTML = renderMarkdown(translatedText); lastPaint = now; }
   };
 
   try {
     // 1) 본문을 먼저 가져와서 번역 (가장 안정적)
-    setStatus("페이지 본문을 가져오는 중…");
+    setStatus("페이지 본문을 가져오는 중…", false, true);
     let page = null;
     try { page = await fetchPageText(url); } catch { page = null; }
 
@@ -330,13 +385,13 @@ form.addEventListener("submit", async (e) => {
       if (page.text.length > MAX_CHARS) {
         throw new Error(`본문이 너무 길어요 (${page.text.length.toLocaleString()}자). ${MAX_CHARS.toLocaleString()}자 이하의 페이지를 넣어 주세요.`);
       }
-      setStatus(`본문 ${page.text.length.toLocaleString()}자를 가져왔어요 · ${lang}(으)로 번역 중…`);
+      setStatus(`본문 ${page.text.length.toLocaleString()}자를 가져왔어요 · ${lang}(으)로 번역 중…`, false, true);
       info = await streamWithKeys({
         contents: [{ role: "user", parts: [{ text: promptFromText(page.title, page.text, lang, extra) }] }],
       }, onText);
     } else {
       // 2) 본문을 못 가져오면 Gemini가 직접 페이지를 읽게 한다
-      setStatus(`Gemini가 페이지를 직접 읽고 ${lang}(으)로 번역하는 중…`);
+      setStatus(`Gemini가 페이지를 직접 읽고 ${lang}(으)로 번역하는 중…`, false, true);
       info = await streamWithKeys({
         contents: [{ role: "user", parts: [{ text: promptFromUrl(url, lang, extra) }] }],
         tools: [{ url_context: {} }],
@@ -356,6 +411,7 @@ form.addEventListener("submit", async (e) => {
 
     translatedEl.innerHTML = renderMarkdown(translatedText);
     copyBtn.disabled = false;
+    shareBtn.disabled = false;
     if (info.finishReason === "MAX_TOKENS") setStatus("페이지가 길어서 번역이 중간에 끊겼어요. 앞부분까지만 보여드려요.", true);
     else if (info.finishReason === "SAFETY") setStatus("안전 정책 때문에 번역이 중간에 멈췄어요.", true);
     else setStatus("번역 완료");
@@ -370,7 +426,25 @@ form.addEventListener("submit", async (e) => {
 });
 
 copyBtn.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(translatedText);
-  copyBtn.textContent = "복사됨";
+  try {
+    await navigator.clipboard.writeText(translatedText);
+    copyBtn.textContent = "복사됨 ✓";
+  } catch {
+    copyBtn.textContent = "복사 실패";
+  }
   setTimeout(() => (copyBtn.textContent = "복사"), 1500);
+});
+
+if (navigator.share) {
+  shareBtn.hidden = false;
+  shareBtn.addEventListener("click", () => {
+    navigator.share({ title: "번역", text: translatedText, url: sourceEl.href }).catch(() => {});
+  });
+}
+
+$("again").addEventListener("click", () => {
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  urlInput.value = "";
+  syncUrlButtons();
+  setTimeout(() => urlInput.focus(), 350);
 });
