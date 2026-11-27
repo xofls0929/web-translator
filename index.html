@@ -21,12 +21,31 @@
     </button>
   </header>
 
-  <form id="form" class="card">
-    <label class="field-label" for="url">번역할 페이지 주소</label>
-    <div class="urlfield">
-      <input id="url" type="text" inputmode="url" enterkeyhint="go" placeholder="https://..." autocomplete="off" autocapitalize="off" spellcheck="false" required />
-      <button id="paste" type="button" class="inner-btn">붙여넣기</button>
-      <button id="clearUrl" type="button" class="inner-btn clear" aria-label="주소 지우기" hidden>✕</button>
+  <form id="form" class="card" novalidate>
+    <div class="modes" role="tablist" aria-label="입력 방식">
+      <button type="button" class="mode" role="tab" data-mode="url" aria-selected="true">🔗 주소로</button>
+      <button type="button" class="mode" role="tab" data-mode="text" aria-selected="false">📋 글 붙여넣기</button>
+    </div>
+
+    <div id="urlMode">
+      <div class="urlfield">
+        <input id="url" type="text" inputmode="url" enterkeyhint="go" placeholder="번역할 페이지 주소 (https://...)" aria-label="번역할 페이지 주소" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <button id="paste" type="button" class="inner-btn">붙여넣기</button>
+        <button id="clearUrl" type="button" class="inner-btn clear" aria-label="주소 지우기" hidden>✕</button>
+      </div>
+    </div>
+
+    <div id="textMode" hidden>
+      <div class="textfield">
+        <textarea id="pasteText" rows="7" placeholder="번역할 글을 여기에 붙여넣어 주세요.&#10;(AO3처럼 주소로는 안 열리는 사이트에서 본문을 길게 눌러 전체 선택 → 복사)" aria-label="번역할 글"></textarea>
+        <div class="textbar">
+          <span id="textCount" class="count">0자</span>
+          <span class="textbtns">
+            <button id="pasteTextBtn" type="button" class="inner-btn">붙여넣기</button>
+            <button id="clearText" type="button" class="inner-btn clear" hidden>지우기</button>
+          </span>
+        </div>
+      </div>
     </div>
 
     <div class="selects">
@@ -93,7 +112,7 @@
 
   <footer class="foot">
     본문은 <a href="https://jina.ai/reader" target="_blank" rel="noopener noreferrer">Jina Reader</a>로 가져오고, 안 되면 Gemini가 직접 읽어요.
-    로그인이 필요한 페이지, 유료 기사, 유튜브·구글 문서는 읽을 수 없어요.
+    로그인이 필요한 페이지나 AO3처럼 자동 접속을 막은 사이트는 주소로는 못 읽어요. 그럴 땐 <b>📋 글 붙여넣기</b>를 써 주세요.
   </footer>
 
   <dialog id="keySheet" class="sheet">

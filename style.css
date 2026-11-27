@@ -66,6 +66,29 @@ button { cursor: pointer; }
   box-shadow: var(--shadow);
   padding: 16px;
 }
+.modes {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  padding: 4px; margin-bottom: 12px;
+  background: var(--soft); border-radius: 12px;
+}
+.mode {
+  min-height: 40px; border: none; border-radius: 9px;
+  background: transparent; color: var(--muted);
+  font-size: 15px; font-weight: 600;
+}
+.mode[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.textfield {
+  background: var(--soft); border: 1.5px solid transparent; border-radius: 12px;
+}
+.textfield:focus-within { border-color: var(--accent); background: var(--paper); }
+.textfield textarea {
+  display: block; width: 100%; min-height: 170px; max-height: 50vh;
+  padding: 12px 14px; border: none; background: transparent; resize: vertical;
+  font-size: 16px; line-height: 1.55; outline: none;
+}
+.textbar { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 4px 14px; }
+.count { font-size: 13px; color: var(--muted); }
+.textbtns { display: flex; gap: 4px; }
 .field-label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
 .urlfield {
   display: flex; align-items: center;

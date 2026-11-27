@@ -16,6 +16,9 @@ const promptInput = $("prompt"), promptPreview = $("promptPreview");
 const pasteBtn = $("paste"), clearUrlBtn = $("clearUrl");
 const chapterNav = $("chapterNav"), prevBtn = $("prevCh"), nextBtn = $("nextCh");
 let navLinks = { next: null, prev: null };
+const pasteText = $("pasteText"), textCount = $("textCount"), clearTextBtn = $("clearText");
+const MODE_STORAGE = "input_mode";
+let mode = localStorage.getItem(MODE_STORAGE) === "text" ? "text" : "url";
 
 let translatedText = "";
 
@@ -148,11 +151,43 @@ pasteBtn.addEventListener("click", async () => {
     setStatus("붙여넣기 권한이 없어요. 주소 칸을 길게 눌러 붙여넣어 주세요.", true);
   }
 });
+// ---------- 입력 방식: 주소로 / 글 붙여넣기 ----------
+function setMode(m) {
+  mode = m;
+  localStorage.setItem(MODE_STORAGE, m);
+  document.querySelectorAll(".mode").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === m)));
+  $("urlMode").hidden = m !== "url";
+  $("textMode").hidden = m !== "text";
+}
+document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+function syncText() {
+  const n = pasteText.value.trim().length;
+  textCount.textContent = `${n.toLocaleString()}자`;
+  clearTextBtn.hidden = !n;
+}
+pasteText.addEventListener("input", syncText);
+clearTextBtn.addEventListener("click", () => { pasteText.value = ""; syncText(); pasteText.focus(); });
+$("pasteTextBtn").addEventListener("click", async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t.trim()) { setStatus("클립보드가 비어 있어요.", true); return; }
+    pasteText.value = t;
+    syncText();
+  } catch {
+    pasteText.focus();
+    setStatus("붙여넣기 권한이 없어요. 칸을 길게 눌러 붙여넣어 주세요.", true);
+  }
+});
+
 (function prefillFromQuery() {
   const q = new URLSearchParams(location.search);
   const shared = q.get("url") || (q.get("text") || "").match(/https?:\/\/\S+/)?.[0];
-  if (shared) urlInput.value = shared;
+  if (shared) { urlInput.value = shared; mode = "url"; }
+  else if (q.get("text")) { pasteText.value = q.get("text"); mode = "text"; }
 })();
+setMode(mode);
+syncText();
 syncUrlButtons();
 function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -390,9 +425,19 @@ form.addEventListener("submit", async (e) => {
     keyInput.focus();
     return;
   }
-  let url;
-  try { url = normalizeUrl(urlInput.value); }
-  catch { setStatus("올바른 주소가 아니에요.", true); return; }
+  let url = null, pasted = null;
+  if (mode === "text") {
+    pasted = pasteText.value.trim();
+    if (!pasted) { setStatus("번역할 글을 붙여넣어 주세요.", true); pasteText.focus(); return; }
+    if (pasted.length > MAX_CHARS) {
+      setStatus(`글이 너무 길어요 (${pasted.length.toLocaleString()}자). ${MAX_CHARS.toLocaleString()}자 이하로 나눠서 넣어 주세요.`, true);
+      return;
+    }
+  } else {
+    if (!urlInput.value.trim()) { setStatus("번역할 페이지 주소를 넣어 주세요.", true); urlInput.focus(); return; }
+    try { url = normalizeUrl(urlInput.value); }
+    catch { setStatus("올바른 주소가 아니에요.", true); return; }
+  }
 
   const lang = langSel.value;
   const extra = promptInput.value;
@@ -400,14 +445,19 @@ form.addEventListener("submit", async (e) => {
   copyBtn.disabled = true;
   translatedText = "";
   result.hidden = false;
-  sourceEl.href = url;
-  sourceEl.textContent = `${new URL(url).hostname.replace(/^www\./, "")} 원문 ↗`;
+  if (url) {
+    sourceEl.href = url;
+    sourceEl.textContent = `${new URL(url).hostname.replace(/^www\./, "")} 원문 ↗`;
+  } else {
+    sourceEl.removeAttribute("href");
+    sourceEl.textContent = "붙여넣은 글";
+  }
   translatedEl.innerHTML = "";
   translatedEl.classList.add("cursor");
   shareBtn.disabled = true;
   chapterNav.hidden = true;
   navLinks = { next: null, prev: null };
-  urlInput.blur(); // 휴대폰 키보드 내리기
+  urlInput.blur(); pasteText.blur(); // 휴대폰 키보드 내리기
   let scrolled = false;
 
   let lastPaint = 0;
@@ -422,10 +472,13 @@ form.addEventListener("submit", async (e) => {
   };
 
   try {
-    // 1) 본문을 먼저 가져와서 번역 (가장 안정적)
-    setStatus("페이지 본문을 가져오는 중…", false, true);
+    // 1) 본문을 먼저 가져와서 번역 (가장 안정적). 붙여넣은 글이면 그대로 쓴다
     let page = null, blocked = false;
-    try { page = await fetchPageText(url); } catch (e) { page = null; blocked = !!e.blocked; }
+    if (pasted) page = { title: "", text: pasted, nav: { next: null, prev: null } };
+    else {
+      setStatus("페이지 본문을 가져오는 중…", false, true);
+      try { page = await fetchPageText(url); } catch (e) { page = null; blocked = !!e.blocked; }
+    }
 
     let info;
     if (page) {
@@ -433,7 +486,9 @@ form.addEventListener("submit", async (e) => {
         throw new Error(`본문이 너무 길어요 (${page.text.length.toLocaleString()}자). ${MAX_CHARS.toLocaleString()}자 이하의 페이지를 넣어 주세요.`);
       }
       navLinks = page.nav;
-      setStatus(`본문 ${page.text.length.toLocaleString()}자를 가져왔어요 · ${lang}(으)로 번역 중…`, false, true);
+      setStatus(pasted
+        ? `${page.text.length.toLocaleString()}자를 ${lang}(으)로 번역 중…`
+        : `본문 ${page.text.length.toLocaleString()}자를 가져왔어요 · ${lang}(으)로 번역 중…`, false, true);
       info = await streamWithKeys({
         contents: [{ role: "user", parts: [{ text: promptFromText(page.title, page.text, lang, extra) }] }],
       }, onText);
@@ -447,12 +502,11 @@ form.addEventListener("submit", async (e) => {
       const failed = (info.retrieval || []).find((m) => m.urlRetrievalStatus && m.urlRetrievalStatus !== "URL_RETRIEVAL_STATUS_SUCCESS");
       if (looksLikeAccessFailure(translatedText)) {
         translatedText = "";
-        throw new Error(
-          (failed && RETRIEVAL_MESSAGES[failed.urlRetrievalStatus]) ||
-          (blocked
-            ? "이 사이트는 자동 접속을 막아 두어서 페이지를 읽을 수 없어요."
-            : "페이지 내용을 읽지 못했어요. 로그인이 필요하거나 접속을 막아 둔 사이트일 수 있어요.")
-        );
+        const why = blocked
+          ? "이 사이트는 자동 접속을 막아 두어서 페이지를 읽을 수 없어요."
+          : (failed && RETRIEVAL_MESSAGES[failed.urlRetrievalStatus]) ||
+            "페이지 내용을 읽지 못했어요. 로그인이 필요하거나 접속을 막아 둔 사이트일 수 있어요.";
+        throw new Error(`${why} 위의 '📋 글 붙여넣기'로 본문을 복사해 넣으면 번역할 수 있어요.`);
       }
     }
 
@@ -462,7 +516,8 @@ form.addEventListener("submit", async (e) => {
     translatedEl.innerHTML = renderMarkdown(translatedText);
     copyBtn.disabled = false;
     shareBtn.disabled = false;
-    showChapterNav();
+    if (pasted) chapterNav.hidden = true; // 붙여넣은 글엔 이전/다음 화 링크가 없음
+    else showChapterNav();
     if (info.finishReason === "MAX_TOKENS") setStatus("페이지가 길어서 번역이 중간에 끊겼어요. 앞부분까지만 보여드려요.", true);
     else if (info.finishReason === "SAFETY") setStatus("안전 정책 때문에 번역이 중간에 멈췄어요.", true);
     else setStatus("번역 완료");
@@ -489,6 +544,7 @@ function showChapterNav() {
 }
 function goTo(href) {
   if (!href) return;
+  setMode("url");
   urlInput.value = href;
   syncUrlButtons();
   form.requestSubmit();
@@ -515,7 +571,6 @@ if (navigator.share) {
 
 $("again").addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
-  urlInput.value = "";
-  syncUrlButtons();
-  setTimeout(() => urlInput.focus(), 350);
+  if (mode === "text") { pasteText.value = ""; syncText(); setTimeout(() => pasteText.focus(), 350); }
+  else { urlInput.value = ""; syncUrlButtons(); setTimeout(() => urlInput.focus(), 350); }
 });
