@@ -190,7 +190,12 @@ button { cursor: pointer; }
 }
 .pill:disabled { opacity: .4; }
 .pill.wide { width: 100%; min-height: 46px; }
-.reader-foot { padding: 0 18px 18px; }
+.reader-foot { padding: 0 18px 18px; display: grid; gap: 10px; }
+.chapter-nav { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.chapter-nav[hidden] { display: none; }
+.chapter-nav .pill { min-height: 52px; font-size: 15px; }
+.chapter-nav .next:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chapter-nav .pill:disabled { opacity: 1; color: var(--muted); background: var(--soft); border-color: transparent; font-weight: 500; font-size: 14px; }
 
 .doc {
   padding: 4px 20px 20px;

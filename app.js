@@ -14,6 +14,8 @@ const sourceEl = $("source"), copyBtn = $("copy"), shareBtn = $("share");
 const keySheet = $("keySheet"), keyInput = $("key"), keyBadge = $("keyBadge"), keyList = $("keyList");
 const promptInput = $("prompt"), promptPreview = $("promptPreview");
 const pasteBtn = $("paste"), clearUrlBtn = $("clearUrl");
+const chapterNav = $("chapterNav"), prevBtn = $("prevCh"), nextBtn = $("nextCh");
+let navLinks = { next: null, prev: null };
 
 let translatedText = "";
 
@@ -253,19 +255,62 @@ ${rules(lang, extra)}`;
 
 // ---------- 1단계: Jina Reader로 본문 가져오기 ----------
 async function fetchPageText(url) {
-  const res = await fetch(READER_BASE + url, { headers: { Accept: "text/plain" } });
+  const res = await fetch(READER_BASE + url, {
+    headers: { Accept: "text/plain", "X-With-Links-Summary": "true" }, // 맨 끝에 페이지의 링크 목록을 붙여 줌
+  });
   if (!res.ok) throw new Error(`reader ${res.status}`);
   const raw = await res.text();
-  const title = (raw.match(/^Title:\s*(.*)$/m) || [])[1] || "";
-  const idx = raw.indexOf("Markdown Content:");
-  let text = idx >= 0 ? raw.slice(idx + "Markdown Content:".length) : raw;
+  const title = ((raw.match(/^Title:\s*(.*)$/m) || [])[1] || "").trim();
+  // 자동 접속을 막는 보안 확인 화면(Cloudflare 등)이면 실패로 본다 — 이런 사이트는 우회하지 않는다
+  if (/^(Just a moment|Attention Required|Access denied|Security check)/i.test(title) ||
+      /^Warning: .*CAPTCHA/im.test(raw)) {
+    const e = new Error("blocked");
+    e.blocked = true;
+    throw e;
+  }
+  const linksAt = raw.search(/\n\s*Links\/Buttons:\s*\n/);
+  const body = linksAt >= 0 ? raw.slice(0, linksAt) : raw;
+  const linkList = linksAt >= 0 ? raw.slice(linksAt) : "";
+  const idx = body.indexOf("Markdown Content:");
+  let text = idx >= 0 ? body.slice(idx + "Markdown Content:".length) : body;
+  const nav = findChapterLinks(text + "\n" + linkList, url);
   text = text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")                    // 이미지 제거
     .replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, "$1")   // 링크는 글자만 남김
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (text.length < 80) throw new Error("reader empty");
-  return { title: title.trim(), text };
+  return { title, text, nav };
+}
+
+// ---------- 이전 화 / 다음 화 링크 찾기 ----------
+const NEXT_RE = /(^|[^a-z])next([^a-z]|$)|다음\s*(화|장|편|글|페이지|챕터|회|권)?\s*[>›»→]?$|^다음|次へ|次の(話|ページ|章)|次話|^次\s*[>›»→]|下一(章|页|頁|篇|话|話|節)|siguiente|suivant|n[äa]chste|weiter|tiếp|chương sau|^[>›»→]+$/i;
+const PREV_RE = /(^|[^a-z])prev(ious)?([^a-z]|$)|이전\s*(화|장|편|글|페이지|챕터|회|권)?|^\s*[<‹«←]?\s*前へ|前の(話|ページ|章)|前話|上一(章|页|頁|篇|话|話|節)|anterior|pr[ée]c[ée]dent|vorherig|zurück|chương trước|^[<‹«←]+$/i;
+const NOT_NAV_RE = /log ?in|sign ?(in|up)|report|comment|kudos|bookmark|share|subscribe|로그인|신고|댓글|공유|ログイン|コメント/i;
+
+function findChapterLinks(md, pageUrl) {
+  const here = new URL(pageUrl);
+  const found = { next: null, prev: null };
+  const score = { next: -1, prev: -1 };
+  const re = /\[([^\]\n]{1,60})\]\(\s*([^)\s]+)[^)]*\)/g;
+  let m;
+  while ((m = re.exec(md))) {
+    const label = m[1].replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+    if (!label || label.length > 40 || NOT_NAV_RE.test(label) || /^!?\[?Image/i.test(label)) continue;
+    let href;
+    try { href = new URL(m[2], here); } catch { continue; }
+    if (!/^https?:$/.test(href.protocol) || href.href.split("#")[0] === here.href.split("#")[0]) continue;
+    for (const kind of ["next", "prev"]) {
+      if (!(kind === "next" ? NEXT_RE : PREV_RE).test(label)) continue;
+      // 같은 사이트 + "chapter/화/章" 같은 말이 들어간 링크를 더 믿는다
+      let s = 1;
+      if (href.host === here.host) s += 2;
+      if (/chapter|episode|part|화|장|챕터|話|章|节|節/i.test(label)) s += 2;
+      if (label.length <= 20) s += 1;
+      if (s > score[kind]) { score[kind] = s; found[kind] = href.href; }
+    }
+  }
+  return found;
 }
 
 // ---------- 2단계: Gemini 스트리밍 호출 ----------
@@ -360,6 +405,8 @@ form.addEventListener("submit", async (e) => {
   translatedEl.innerHTML = "";
   translatedEl.classList.add("cursor");
   shareBtn.disabled = true;
+  chapterNav.hidden = true;
+  navLinks = { next: null, prev: null };
   urlInput.blur(); // 휴대폰 키보드 내리기
   let scrolled = false;
 
@@ -377,14 +424,15 @@ form.addEventListener("submit", async (e) => {
   try {
     // 1) 본문을 먼저 가져와서 번역 (가장 안정적)
     setStatus("페이지 본문을 가져오는 중…", false, true);
-    let page = null;
-    try { page = await fetchPageText(url); } catch { page = null; }
+    let page = null, blocked = false;
+    try { page = await fetchPageText(url); } catch (e) { page = null; blocked = !!e.blocked; }
 
     let info;
     if (page) {
       if (page.text.length > MAX_CHARS) {
         throw new Error(`본문이 너무 길어요 (${page.text.length.toLocaleString()}자). ${MAX_CHARS.toLocaleString()}자 이하의 페이지를 넣어 주세요.`);
       }
+      navLinks = page.nav;
       setStatus(`본문 ${page.text.length.toLocaleString()}자를 가져왔어요 · ${lang}(으)로 번역 중…`, false, true);
       info = await streamWithKeys({
         contents: [{ role: "user", parts: [{ text: promptFromText(page.title, page.text, lang, extra) }] }],
@@ -401,7 +449,9 @@ form.addEventListener("submit", async (e) => {
         translatedText = "";
         throw new Error(
           (failed && RETRIEVAL_MESSAGES[failed.urlRetrievalStatus]) ||
-          "페이지 내용을 읽지 못했어요. 로그인이 필요하거나 접속을 막아 둔 사이트일 수 있어요."
+          (blocked
+            ? "이 사이트는 자동 접속을 막아 두어서 페이지를 읽을 수 없어요."
+            : "페이지 내용을 읽지 못했어요. 로그인이 필요하거나 접속을 막아 둔 사이트일 수 있어요.")
         );
       }
     }
@@ -412,6 +462,7 @@ form.addEventListener("submit", async (e) => {
     translatedEl.innerHTML = renderMarkdown(translatedText);
     copyBtn.disabled = false;
     shareBtn.disabled = false;
+    showChapterNav();
     if (info.finishReason === "MAX_TOKENS") setStatus("페이지가 길어서 번역이 중간에 끊겼어요. 앞부분까지만 보여드려요.", true);
     else if (info.finishReason === "SAFETY") setStatus("안전 정책 때문에 번역이 중간에 멈췄어요.", true);
     else setStatus("번역 완료");
@@ -424,6 +475,26 @@ form.addEventListener("submit", async (e) => {
     goBtn.disabled = false;
   }
 });
+
+// ---------- 이전 화 / 다음 화 버튼 ----------
+function showChapterNav() {
+  const set = (btn, href, on, off) => {
+    btn.disabled = !href;
+    btn.textContent = href ? on : off;
+    btn.title = href || "";
+  };
+  set(prevBtn, navLinks.prev, "← 이전 화", "이전 화가 없습니다");
+  set(nextBtn, navLinks.next, "다음 화 →", "다음 화가 없습니다");
+  chapterNav.hidden = false;
+}
+function goTo(href) {
+  if (!href) return;
+  urlInput.value = href;
+  syncUrlButtons();
+  form.requestSubmit();
+}
+prevBtn.addEventListener("click", () => goTo(navLinks.prev));
+nextBtn.addEventListener("click", () => goTo(navLinks.next));
 
 copyBtn.addEventListener("click", async () => {
   try {
