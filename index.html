@@ -52,15 +52,25 @@
 
   <p id="status" class="status" role="status"></p>
 
-  <main id="result" class="pane" hidden>
-    <div class="pane-head">
-      <a id="source" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>
-      <button id="copy" type="button" class="ghost" disabled>복사</button>
-    </div>
-    <article id="translated" class="doc"></article>
+  <main id="result" class="result" hidden>
+    <section class="pane orig">
+      <div class="pane-head">
+        <span>원문</span>
+        <a id="source" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>
+      </div>
+      <article id="original" class="doc"></article>
+    </section>
+    <section class="pane">
+      <div class="pane-head">
+        <span>번역</span>
+        <button id="copy" type="button" class="ghost" disabled>복사</button>
+      </div>
+      <article id="translated" class="doc"></article>
+    </section>
   </main>
 
   <footer class="foot">
+    페이지 본문은 <a href="https://jina.ai/reader" target="_blank" rel="noopener noreferrer">Jina Reader</a>로 가져오고, 안 되면 Gemini가 직접 읽어요.
     로그인이 필요한 페이지, 유료 기사, 유튜브·구글 문서는 읽을 수 없어요.
   </footer>
 

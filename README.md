@@ -10,12 +10,13 @@
 
 ## API 키는 어디에 저장되나요?
 - 키는 **내 브라우저(localStorage)에만** 저장되고, 이 저장소나 다른 서버로는 보내지 않아요. Google Gemini API로만 전송돼요.
+- 번역할 페이지 **주소**는 본문을 가져오기 위해 Jina Reader에 전달돼요 (키는 보내지 않아요).
 - 공용 컴퓨터에서 썼다면 **삭제** 버튼으로 지워 주세요.
 - 무료 티어에서 보낸 내용은 Google이 제품 개선에 쓸 수 있어요.
 
 ## 구조
 - `index.html` / `style.css` — 화면
-- `app.js` — Gemini `streamGenerateContent` + `url_context` 도구로 페이지를 읽고 번역 결과를 실시간으로 보여줌
+- `app.js` — [Jina Reader](https://jina.ai/reader)로 페이지 본문을 가져와 Gemini `streamGenerateContent`로 번역하고 실시간으로 보여줌. 본문을 못 가져오면 Gemini `url_context` 도구로 페이지를 직접 읽게 함
 
 ## 한계
 - 로그인이 필요한 페이지, 유료 기사, 유튜브, 구글 문서는 읽을 수 없어요.
